@@ -26,8 +26,9 @@ def create_app(config_name=None):
     from .main import main_bp
     app.register_blueprint(main_bp)
 
-    print(f"Loaded config: ENV_NAME={app.config['ENV_NAME']}", flush=True)
-    print(f"JWT_SECRET is set: {bool(app.config['JWT_SECRET'])}")
-    print(f"DATABASE_URL is set: {bool(app.config['SQLALCHEMY_DATABASE_URI'])}")
+    if config_name == "development":
+        print(f"Loaded config: ENV_NAME={app.config['ENV_NAME']}", flush=True)
+        print(f"JWT_SECRET is set: {bool(app.config['JWT_SECRET'])}")
+        print(f"DATABASE_URL is set: {bool(app.config['SQLALCHEMY_DATABASE_URI'])}")
 
     return app

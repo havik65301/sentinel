@@ -28,9 +28,11 @@ Keep `.env` private. It is excluded from version control.
 ## Running locally
 
 ```powershell
-$env:APP_ENV = "development"
-python -m flask --app sentinel:create_app run --debug
+.\.venv\Scripts\Activate.ps1
+flask run
 ```
+
+Run this from the project root. Flask reads `.flaskenv` to find `sentinel:create_app`; the app defaults to the development configuration. Use `flask run --debug` to explicitly enable the debugger and automatic reload, or `python -m flask run` to use the active Python interpreter.
 
 The development server runs at `http://127.0.0.1:5000`. Startup output includes:
 
@@ -46,13 +48,17 @@ Invoke-RestMethod http://127.0.0.1:5000/api/ping
 
 Expected response:
 
-```text
-pong
+```json
+{"message": "pong"}
 ```
 
 ## Configuration
 
-The application loads `.env` before importing its configuration classes. Existing process environment variables take precedence over values in `.env`.
+### Environment variables
+
+Copy `.env.example` to `.env`, set `APP_ENV=development`, and replace the placeholder `JWT_SECRET` with a random secret.
+Use `DATABASE_URL` to select your database; production requires an explicit database URL.
+The application loads `.env` before importing its configuration classes. Existing process environment variables take precedence. Keep `.env` out of version control.
 
 | Variable | Purpose |
 | --- | --- |
@@ -70,21 +76,27 @@ With Flask-SQLAlchemy, the relative SQLite URI `sqlite:///dev.db` resolves to `i
 
 For a production deployment, explicitly set `APP_ENV=production`, a deployment-specific `DATABASE_URL`, and `JWT_SECRET`. The example `.env` contains a development SQLite URL, so replace it when configuring production. Install the database driver required by your chosen database. Use a production WSGI server; Flask's development server is intended for local development.
 
-## Database migrations
+## Migrations
 
-Flask-Migrate is initialized by the application factory. When you add database models, make sure they are imported during app creation so SQLAlchemy can discover them.
+Run these commands from the project root with your virtual environment active and `.env` configured.
 
-Initialize the migration directory once:
+For an existing migration history, apply pending migrations:
 
 ```powershell
-python -m flask --app sentinel:create_app db init
+flask db upgrade
 ```
 
-Generate a migration after changing models, review it, and apply it:
+If the project has no `migrations/` directory yet, initialize it once:
 
 ```powershell
-python -m flask --app sentinel:create_app db migrate -m "Describe the schema change"
-python -m flask --app sentinel:create_app db upgrade
+flask db init
+```
+
+After adding or changing models, ensure they are imported during app creation, generate a migration, review the generated file, and apply it:
+
+```powershell
+flask db migrate -m "Describe the schema change"
+flask db upgrade
 ```
 
 Commit the generated migration files alongside the model changes.
@@ -99,5 +111,6 @@ sentinel/
 └── main/
     └── __init__.py   # Main blueprint and /api/ping endpoint
 .env.example         # Example environment settings
+.flaskenv            # Flask CLI application discovery (non-secret)
 requirements.txt     # Python dependencies
 ```
