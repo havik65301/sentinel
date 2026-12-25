@@ -29,6 +29,9 @@ def create_app(config_name=None):
     from .main import main_bp
     app.register_blueprint(main_bp)
 
+    from .auth import auth_bp
+    app.register_blueprint(auth_bp)
+
     if config_name == "development":
         print(f"Loaded config: ENV_NAME={app.config['ENV_NAME']}", flush=True)
         print(f"JWT_SECRET is set: {bool(app.config['JWT_SECRET'])}")

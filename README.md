@@ -2,7 +2,7 @@
 
 Sentinel is a Flask API foundation with environment-based configuration, SQLAlchemy database integration, and database migrations through Flask-Migrate.
 
-The project currently includes an application factory and a simple `/api/ping` endpoint for checking that the app is running.
+The project includes an application factory, a User model, registration at `/api/register`, and JSON status endpoints at `/api/ping` and `/api/health`.
 
 ## Getting started
 
@@ -63,7 +63,7 @@ The application loads `.env` before importing its configuration classes. Existin
 | Variable | Purpose |
 | --- | --- |
 | `APP_ENV` | Selects `development`, `testing`, or `production`. Defaults to `development`. |
-| `JWT_SECRET` | Supplies the `JWT_SECRET` config value. JWT authentication endpoints are not implemented yet. |
+| `JWT_SECRET` | Supplies the `JWT_SECRET` config value for future token authentication. Login and token issuance are not implemented yet. |
 | `DATABASE_URL` | Sets the SQLAlchemy database URI in development and production. |
 
 | Environment | Marker | Database behavior |
@@ -101,6 +101,56 @@ flask db upgrade
 
 Commit the generated migration files alongside the model changes.
 
+## Registration
+
+`POST /api/register` accepts a JSON object with `Content-Type: application/json`:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "example-password"
+}
+```
+
+Both fields are required strings. Email is trimmed, must be non-empty, and must contain at most 254 characters after trimming. Password must be non-empty and is preserved exactly, including whitespace. Email uniqueness follows the database's comparison rules; the API does not lowercase emails.
+
+| Status | Meaning | Error code |
+| --- | --- | --- |
+| `201 Created` | User created with a hashed password. | — |
+| `400 Bad Request` | Missing, malformed, non-JSON, or non-object body; or invalid fields. | `VALIDATION_ERROR` |
+| `409 Conflict` | Email already registered. | `EMAIL_ALREADY_EXISTS` |
+
+Success returns only the new user's ID and stored email:
+
+```json
+{"id": 1, "email": "user@example.com"}
+```
+
+Validation and duplicate-email errors use the same shape:
+
+```json
+{"error": {"code": "EMAIL_ALREADY_EXISTS", "message": "Email is already registered."}}
+```
+
+Registration does not issue a token. Before making a request, apply migrations with `flask db upgrade`.
+
+Example in PowerShell with the server running:
+
+```powershell
+$body = @{ email = "user@example.com"; password = "example-password" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/api/register -ContentType "application/json" -Body $body
+```
+
+## Tests
+
+Run the registration tests from the project root with your virtual environment active:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Tests use a separate in-memory SQLite database and cover successful registration, password hashing, validation errors, email length boundaries, duplicate emails, and rollback on database integrity failures.
+
 ## Project structure
 
 ```text
@@ -108,8 +158,13 @@ sentinel/
 ├── __init__.py       # Application factory and dotenv loading
 ├── config.py         # Development, testing, and production configuration
 ├── extensions.py     # SQLAlchemy and Flask-Migrate instances
+├── models.py         # User model
+├── auth/
+│   └── __init__.py   # Auth blueprint and POST /api/register
 └── main/
-    └── __init__.py   # Main blueprint and /api/ping endpoint
+    └── __init__.py   # Main blueprint, /api/ping, and /api/health
+tests/
+└── test_registration.py
 .env.example         # Example environment settings
 .flaskenv            # Flask CLI application discovery (non-secret)
 requirements.txt     # Python dependencies
