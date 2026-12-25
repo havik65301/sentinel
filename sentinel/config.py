@@ -4,7 +4,7 @@ import os
 class DevelopmentConfig:
 	DEBUG = True
 	JWT_SECRET = os.environ.get("JWT_SECRET")
-	SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", "sqlite:///dev.db")
+	SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", "sqlite:///instance/dev.db")
 	ENV_NAME = "dev"
 
 

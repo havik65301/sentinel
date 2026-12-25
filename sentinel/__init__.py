@@ -21,6 +21,9 @@ def create_app(config_name=None):
     app.config["CONFIG_NAME"] = config_name
     app.config.from_object(config_class)
     db.init_app(app)
+
+    from . import models  # Register models for database migrations.
+
     migrate.init_app(app, db)
 
     from .main import main_bp
