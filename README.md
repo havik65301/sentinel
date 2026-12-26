@@ -31,6 +31,88 @@ Apply the committed migrations before starting the app:
 flask db upgrade
 ```
 
+## Docker Compose (Postgres)
+
+Requires Git, Docker Desktop running Linux containers with Compose v2, and PowerShell 7.2 or newer. A host Python installation is not required for this path.
+
+Clone the repository and run the following commands from its root:
+
+```powershell
+git clone https://github.com/havik65301/sentinel.git
+cd sentinel
+```
+
+Set the two required secrets in your current terminal (these commands generate random hex strings that are safe in the database URL):
+
+```powershell
+$env:POSTGRES_PASSWORD = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:JWT_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+For repeat use, store these same values as `POSTGRES_PASSWORD` and `JWT_SECRET` in a private, Git-ignored project-root `.env` instead. Never commit them. Keep the database password unchanged when reusing the existing Postgres volume; changing the variable does not reset the database user's password. Keep the JWT secret unchanged if existing tokens should remain valid.
+
+Compose sets `POSTGRES_USER=sentinel`, `POSTGRES_DB=sentinel`, and the web container's `DATABASE_URL=postgresql+psycopg://sentinel:<password>@db:5432/sentinel`. You do not need to supply `DATABASE_URL` yourself. This local stack uses the default development config and a 900-second token lifetime; `ENV_NAME` is an internal marker, not an environment variable you set. The app's config selector is `APP_ENV`, which this Compose file does not override.
+
+Build the local image first: Compose references `sentinel-api` and does not build it automatically. Then start the services and apply migrations manually inside `web`:
+
+```powershell
+docker build -t sentinel-api .
+docker compose up -d
+docker compose exec web flask db upgrade
+docker compose ps
+```
+
+Postgres must report healthy before web starts. Host port 8000 must be free; stop an earlier standalone Sentinel container if it already publishes that port. Postgres is available internally at `db:5432` and is not published to the host.
+
+Verify the API:
+
+```powershell
+curl.exe -i http://localhost:8000/api/health
+```
+
+Expect `200 OK` and JSON containing `"message": "healthy"`. This endpoint checks the web app; the auth/service flow below also exercises the database.
+
+Register a unique test account, log in, and create a service. Keep this same PowerShell terminal open so the credentials, secrets, and service ID remain available:
+
+```powershell
+$base = "http://localhost:8000"
+$credentials = @{
+    email = "compose-$([guid]::NewGuid().ToString('N'))@example.com"
+    password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+} | ConvertTo-Json
+
+# Registration: 201 Created; login: 200 OK with access_token.
+Invoke-RestMethod -Method Post -Uri "$base/api/register" -ContentType "application/json" -Body $credentials
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/login" -ContentType "application/json" -Body $credentials
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+
+# Creation: 201 Created, including id and user_id.
+$body = @{ name = "Compose persistence test"; url = "https://example.test/health" } | ConvertTo-Json
+$service = Invoke-RestMethod -Method Post -Uri "$base/api/services" -Headers $headers -ContentType "application/json" -Body $body
+$service | ConvertTo-Json
+```
+
+Recreate the stack using the same environment values, then log in again and read the saved service:
+
+```powershell
+docker compose down
+docker compose up -d
+
+# Wait for the health request to succeed if web is still booting.
+curl.exe -i "$base/api/health"
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/login" -ContentType "application/json" -Body $credentials
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+$saved = Invoke-RestMethod -Uri "$base/api/services/$($service.id)" -Headers $headers
+$saved | ConvertTo-Json
+if ($saved.id -ne $service.id -or $saved.user_id -ne $service.user_id -or $saved.url -ne $service.url) {
+    throw "Persistence check failed"
+}
+```
+
+Expect login and GET to return `200 OK`, with the same service ID, URL, owner, and creation timestamp. Migrations and data survive because Postgres stores them in the named `db-data` volume; you do not need to rerun migrations just because containers were recreated. Run `docker compose exec web flask db upgrade` again when new migrations are added.
+
+Stop with `docker compose down`. Do not use `docker compose down -v` unless you intend to delete the database volume and all its data. For startup failures, inspect `docker compose logs web --tail 50` and `docker compose logs db --tail 50`.
+
 ## Running locally
 
 ```powershell
