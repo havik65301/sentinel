@@ -1,0 +1,129 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+import jwt
+
+from sentinel import create_app
+from sentinel.extensions import db
+from sentinel.models import MonitoredService, User
+
+
+class ServiceCreationTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app("testing")
+        self.app.config["JWT_SECRET"] = "test-only-service-signing-secret-at-least-32-characters"
+        self.context = self.app.app_context()
+        self.context.push()
+        db.create_all()
+        db.session.add_all([
+            User(id=1, email="a@example.com", password_hash="fixture"),
+            User(id=2, email="b@example.com", password_hash="fixture"),
+        ])
+        db.session.commit()
+        token = jwt.encode({
+            "sub": "1", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)
+        }, self.app.config["JWT_SECRET"], algorithm="HS256")
+        self.headers = {"Authorization": f"Bearer {token}"}
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        db.session.remove()
+        db.drop_all()
+        db.engine.dispose()
+        self.context.pop()
+
+    def test_listing_filters_by_owner_and_orders_by_id_even_for_admin(self):
+        db.session.get(User, 1).role = "admin"
+        db.session.add_all([
+            MonitoredService(id=30, name="Later", url="https://later.example", user_id=1),
+            MonitoredService(id=10, name="Earlier", url="https://earlier.example", user_id=1),
+            MonitoredService(id=20, name="Other", url="https://other.example", user_id=2),
+        ])
+        db.session.commit()
+        response = self.client.get("/api/services?user_id=2", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertEqual([item["id"] for item in body], [10, 30])
+        for item in body:
+            self.assertEqual(set(item), {"id", "name", "url", "status", "created_at", "user_id"})
+            self.assertEqual(item["user_id"], 1)
+            datetime.fromisoformat(item["created_at"])
+
+    def test_listing_empty_collection(self):
+        response = self.client.get("/api/services", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), [])
+
+    def test_listing_missing_user(self):
+        db.session.delete(db.session.get(User, 1))
+        db.session.commit()
+        response = self.client.get("/api/services", headers=self.headers)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json(), {"error": {
+            "code": "USER_NOT_FOUND", "message": "User not found"
+        }})
+
+    def test_listing_requires_valid_token(self):
+        for headers in ({}, {"Authorization": "Bearer invalid"}):
+            response = self.client.get("/api/services", headers=headers)
+            self.assertEqual(response.status_code, 401)
+
+    def test_creation_ignores_server_fields_and_persists_token_owner(self):
+        response = self.client.post("/api/services", headers=self.headers, json={
+            "name": " Example ", "url": " https://example.com ",
+            "user_id": 2, "id": 999, "status": "up", "created_at": "fake",
+        })
+        self.assertEqual(response.status_code, 201)
+        body = response.get_json()
+        self.assertEqual(set(body), {"id", "name", "url", "status", "created_at", "user_id"})
+        self.assertEqual(body["name"], "Example")
+        self.assertEqual(body["url"], "https://example.com")
+        self.assertEqual(body["status"], "unknown")
+        self.assertEqual(body["user_id"], 1)
+        self.assertNotEqual(body["id"], 999)
+        datetime.fromisoformat(body["created_at"])
+        db.session.remove()
+        service = db.session.get(MonitoredService, body["id"])
+        self.assertEqual(service.owner.id, 1)
+        self.assertEqual(len(db.session.get(User, 2).services), 0)
+
+    def test_invalid_input_creates_nothing(self):
+        bodies = [None, [], "text", {}, {"name": "Example"}, {"url": "https://example.com"}]
+        bodies += [{"name": name, "url": "https://example.com"} for name in (None, 1, " ", "x" * 121)]
+        bodies += [{"name": "Example", "url": url} for url in (
+            None, 1, " ", "x" * 2049, "/relative", "ftp://example.com",
+            "https://", "https://bad host", "http://[invalid", "https://example.com:bad",
+        )]
+        bodies += [{"name": "Example", "url": "https://example.com", "unexpected": True}]
+        for body in bodies:
+            with self.subTest(body=body):
+                response = self.client.post("/api/services", headers=self.headers, json=body)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.get_json()["error"]["code"], "VALIDATION_ERROR")
+        for data, content_type in (("{", "application/json"), ('{}', "text/plain")):
+            response = self.client.post(
+                "/api/services", headers=self.headers, data=data, content_type=content_type
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(db.session.query(MonitoredService).count(), 0)
+
+    def test_missing_user(self):
+        db.session.delete(db.session.get(User, 1))
+        db.session.commit()
+        response = self.client.post("/api/services", headers=self.headers, json={
+            "name": "Example", "url": "https://example.com"
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error"]["code"], "USER_NOT_FOUND")
+        self.assertEqual(db.session.query(MonitoredService).count(), 0)
+
+    def test_requires_authentication(self):
+        response = self.client.post("/api/services", json={
+            "name": "Example", "url": "https://example.com"
+        })
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(db.session.query(MonitoredService).count(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
