@@ -248,6 +248,22 @@ Tokens are stateless: expiry limits how long they remain usable, but deleting a 
 
 ## Tests
 
+### Replay the local CRUD audit
+
+From the project root with the virtual environment active, run `flask db upgrade`, then `flask run` in one terminal. In another PowerShell terminal, log in with a test account using `POST /api/login`, then run:
+
+```powershell
+$env:SENTINEL_AUDIT_TOKEN = Read-Host "Paste a fresh access_token"
+.\scripts\crud-audit.ps1
+Remove-Item Env:SENTINEL_AUDIT_TOKEN
+```
+
+For a different port, pass `-BaseUrl http://127.0.0.1:5001`. The script uses `curl.exe`, creates one disposable service, verifies create/read/update/delete and persistence, checks pagination, missing authentication, and two validation failures, and cleans up its service. Any unexpected status or assertion fails the script. It prints responses without printing the token; no email, password, or token is committed.
+
+The broader two-user ownership and admin checks remain documented in [the CRUD audit transcript](security/service-crud-audit.txt). This replay script covers a smaller single-user subset.
+
+### Automated tests
+
 Run the test suite from the project root with your virtual environment active:
 
 ```powershell

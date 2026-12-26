@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from flask import Flask
+from flask import Flask, jsonify
 
 load_dotenv()
 
@@ -18,6 +18,23 @@ def create_app(config_name=None):
         raise ValueError("DATABASE_URL must be set for the production configuration")
 
     app = Flask(__name__)
+
+    def json_http_error(error):
+        errors = {
+            400: ("BAD_REQUEST", "Bad request"),
+            404: ("NOT_FOUND", "Resource not found"),
+            405: ("METHOD_NOT_ALLOWED", "Method not allowed"),
+            500: ("INTERNAL_SERVER_ERROR", "An unexpected error occurred"),
+        }
+        code, message = errors[error.code]
+        response = error.get_response()
+        response.set_data(jsonify(error={"code": code, "message": message}).get_data())
+        response.content_type = "application/json"
+        return response
+
+    for status in (400, 404, 405, 500):
+        app.register_error_handler(status, json_http_error)
+
     app.config["CONFIG_NAME"] = config_name
     app.config.from_object(config_class)
     db.init_app(app)
@@ -34,6 +51,9 @@ def create_app(config_name=None):
 
     from .auth import auth_bp
     app.register_blueprint(auth_bp)
+
+    from .services import services_bp
+    app.register_blueprint(services_bp)
 
     if config_name == "development":
         print(f"Loaded config: ENV_NAME={app.config['ENV_NAME']}", flush=True)
