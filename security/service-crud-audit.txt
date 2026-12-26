@@ -1,0 +1,220 @@
+User A for this audit: beta.updated@example.com; id=3; role=user.
+Login: POST /api/login returned 200 and access_token (redacted).
+
+POST http://127.0.0.1:5001/api/services
+Authorization: Bearer [REDACTED_USER_A]
+Content-Type: application/json
+
+{"name": "CRUD audit service", "url": "https://audit-example.test/health"}
+
+HTTP/1.1 201 CREATED
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:41:14 GMT
+Content-Type: application/json
+Content-Length: 146
+Connection: close
+
+{"created_at":"2026-12-26T20:41:14","id":60,"name":"CRUD audit service","status":"unknown","url":"https://audit-example.test/health","user_id":3}
+
+GET http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:41:14 GMT
+Content-Type: application/json
+Content-Length: 146
+Connection: close
+
+{"created_at":"2026-12-26T20:41:14","id":60,"name":"CRUD audit service","status":"unknown","url":"https://audit-example.test/health","user_id":3}
+
+Verified: owner creation and read return the same persisted service.
+
+PATCH http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_A]
+Content-Type: application/json
+
+{"name": "CRUD audit service (updated)"}
+
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:42:09 GMT
+Content-Type: application/json
+Content-Length: 156
+Connection: close
+
+{"created_at":"2026-12-26T20:41:14","id":60,"name":"CRUD audit service (updated)","status":"unknown","url":"https://audit-example.test/health","user_id":3}
+
+DELETE http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 204 NO CONTENT
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:42:09 GMT
+Content-Type: text/html; charset=utf-8
+Connection: close
+
+
+No response body (204).
+
+GET http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 404 NOT FOUND
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:42:09 GMT
+Content-Type: application/json
+Content-Length: 69
+Connection: close
+
+{"error":{"code":"SERVICE_NOT_FOUND","message":"Service not found"}}
+
+User B: audit-b-948f6c@example.com
+POST http://127.0.0.1:5001/api/login
+Content-Type: application/json
+Request password redacted.
+
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 157
+Connection: close
+
+{"access_token":"[REDACTED_USER_B]"}
+
+Decoded JWT payload (inspection only): {"sub": "5", "role": "user", "exp": 1798318798}
+
+POST http://127.0.0.1:5001/api/services
+Authorization: Bearer [REDACTED_USER_A]
+Content-Type: application/json
+
+{"name": "Ownership audit service", "url": "https://ownership-audit.test/health"}
+
+HTTP/1.1 201 CREATED
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 153
+Connection: close
+
+{"created_at":"2026-12-26T20:44:58","id":60,"name":"Ownership audit service","status":"unknown","url":"https://ownership-audit.test/health","user_id":3}
+
+GET http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_B]
+
+HTTP/1.1 403 FORBIDDEN
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 71
+Connection: close
+
+{"error":{"code":"FORBIDDEN","message":"You do not own this service"}}
+
+PATCH http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_B]
+Content-Type: application/json
+
+{"name": "Non-owner attempted change"}
+
+HTTP/1.1 403 FORBIDDEN
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 71
+Connection: close
+
+{"error":{"code":"FORBIDDEN","message":"You do not own this service"}}
+
+DELETE http://127.0.0.1:5001/api/services/60
+Authorization: Bearer [REDACTED_USER_B]
+
+HTTP/1.1 403 FORBIDDEN
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 71
+Connection: close
+
+{"error":{"code":"FORBIDDEN","message":"You do not own this service"}}
+
+GET http://127.0.0.1:5001/api/services/60
+(No Authorization header)
+
+HTTP/1.1 401 UNAUTHORIZED
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 79
+Connection: close
+
+{"error":{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}}
+
+GET http://127.0.0.1:5001/api/services/60
+Authorization: Bearer invalid.token.here
+
+HTTP/1.1 401 UNAUTHORIZED
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:44:58 GMT
+Content-Type: application/json
+Content-Length: 79
+Connection: close
+
+{"error":{"code":"UNAUTHORIZED","message":"A valid bearer token is required"}}
+
+Verified: owner read confirms service remains unchanged after all non-owner attempts.
+
+Admin account: alpha.updated@example.com; database role=admin.
+Fresh login returned 200. JWT payload (inspection only): {"sub": "2", "role": "user", "exp": 1798318866}
+Authorization checks the database role, not the currently hardcoded user claim.
+
+GET http://127.0.0.1:5001/api/admin/ping
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 403 FORBIDDEN
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:46:06 GMT
+Content-Type: application/json
+Content-Length: 65
+Connection: close
+
+{"error":{"code":"FORBIDDEN","message":"Admin access required"}}
+
+GET http://127.0.0.1:5001/api/admin/ping
+Authorization: Bearer [REDACTED_ADMIN]
+
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:46:06 GMT
+Content-Type: application/json
+Content-Length: 19
+Connection: close
+
+{"message":"pong"}
+
+GET http://127.0.0.1:5001/api/services?page=1&per_page=20
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:46:06 GMT
+Content-Type: application/json
+Content-Length: 347
+Connection: close
+
+{"items":[{"created_at":"2026-12-26T18:22:57","id":4,"name":"User B Service 1","status":"unknown","url":"https://b-example.test/status","user_id":3},{"created_at":"2026-12-26T20:44:58","id":60,"name":"Ownership audit service","status":"unknown","url":"https://ownership-audit.test/health","user_id":3}],"page":1,"pages":1,"per_page":20,"total":2}
+
+GET http://127.0.0.1:5001/api/services?page=1&per_page=9999
+Authorization: Bearer [REDACTED_USER_A]
+
+HTTP/1.1 400 BAD REQUEST
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:46:06 GMT
+Content-Type: application/json
+Content-Length: 126
+Connection: close
+
+{"error":{"code":"VALIDATION_ERROR","message":"page must be an integer >= 1; per_page must be an integer between 1 and 50."}}
+
+Audit scope: HTTP requests above were run against the local working tree before this transcript commit; pending implementation changes are not included in this evidence-only commit.
