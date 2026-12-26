@@ -1,3 +1,5 @@
+from werkzeug.security import check_password_hash
+
 from .extensions import db
 
 
@@ -8,3 +10,6 @@ class User(db.Model):
     created_at = db.Column(
         db.DateTime, nullable=False, server_default=db.func.now()
     )
+
+    def check_password(self, candidate_password):
+        return check_password_hash(self.password_hash, candidate_password)

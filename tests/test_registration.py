@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import patch
 
 from sqlalchemy.exc import IntegrityError
-from werkzeug.security import check_password_hash
 
 from sentinel import create_app
 from sentinel.extensions import db
@@ -68,8 +67,9 @@ class RegistrationTests(unittest.TestCase):
         user = db.session.execute(db.select(User)).scalar_one()
         self.assertEqual(response.get_json(), {"id": user.id, "email": "user@example.com"})
         self.assertNotEqual(user.password_hash, password)
-        self.assertTrue(check_password_hash(user.password_hash, password))
-        self.assertFalse(check_password_hash(user.password_hash, password.strip()))
+        self.assertTrue(user.check_password(password))
+        self.assertFalse(user.check_password(password.strip()))
+        self.assertFalse(user.check_password("not-the-password"))
         self.assertIsNotNone(user.created_at)
 
     def test_accepts_maximum_email_length_and_whitespace_password(self):
