@@ -12,6 +12,8 @@ class User(db.Model):
         db.DateTime, nullable=False, server_default=db.func.now()
     )
 
+    services = db.relationship("MonitoredService", back_populates="owner")
+
     def check_password(self, candidate_password):
         return check_password_hash(self.password_hash, candidate_password)
 
@@ -34,3 +36,4 @@ class MonitoredService(db.Model):
         db.DateTime, nullable=False, server_default=db.func.now()
     )
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    owner = db.relationship("User", back_populates="services")
