@@ -63,7 +63,8 @@ The application loads `.env` before importing its configuration classes. Existin
 | Variable | Purpose |
 | --- | --- |
 | `APP_ENV` | Selects `development`, `testing`, or `production`. Defaults to `development`. |
-| `JWT_SECRET` | Supplies the `JWT_SECRET` config value for future token authentication. Login and token issuance are not implemented yet. |
+| `JWT_SECRET` | Signing secret for HS256 access tokens issued at login. No secret default is provided. |
+| `JWT_ACCESS_TOKEN_LIFETIME_SECONDS` | Integer token lifetime in seconds. Defaults to `900` (15 minutes) in development/testing; must be explicitly configured for production. |
 | `DATABASE_URL` | Sets the SQLAlchemy database URI in development and production. |
 
 | Environment | Marker | Database behavior |
@@ -112,7 +113,7 @@ Commit the generated migration files alongside the model changes.
 }
 ```
 
-Both fields are required strings. Email is trimmed, must be non-empty, and must contain at most 254 characters after trimming. Password must be non-empty and is preserved exactly, including whitespace. Email uniqueness follows the database's comparison rules; the API does not lowercase emails.
+Both fields are required strings. Email is trimmed and lowercased before validation, lookup, and storage; it must be non-empty and contain at most 254 characters after normalization. Login applies the same email normalization, so `test@example.com` and `TEST@example.com` refer to the same account. Password must be non-empty and is preserved exactly, including whitespace.
 
 | Status | Meaning | Error code |
 | --- | --- | --- |
@@ -140,6 +141,14 @@ Example in PowerShell with the server running:
 $body = @{ email = "user@example.com"; password = "example-password" } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/api/register -ContentType "application/json" -Body $body
 ```
+
+## Login
+
+`POST /api/login` accepts the same JSON `email` and `password` fields as registration. Email is trimmed and lowercased; passwords are preserved exactly.
+
+Successful login returns `200 OK` with `{"access_token": "<JWT string>"}`. The HS256 token contains `sub` (user ID as a string), `role` (`"user"`), and `exp` (UTC expiration based on the configured lifetime). Set `JWT_SECRET` and the token lifetime before issuing tokens.
+
+Invalid input returns `400 VALIDATION_ERROR`. Unknown emails and incorrect passwords both return `401` with `{"error": {"code": "INVALID_CREDENTIALS", "message": "Invalid email or password"}}`.
 
 ## Tests
 
