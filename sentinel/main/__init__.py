@@ -99,6 +99,18 @@ def _owned_service(service_id):
     return service, None
 
 
+@main_bp.get("/services/<int:service_id>")
+@require_auth
+def get_service(service_id):
+    service = db.session.get(MonitoredService, service_id)
+    if service is None:
+        return _error("SERVICE_NOT_FOUND", "Service not found", 404)
+    return jsonify(
+        id=service.id, name=service.name, url=service.url, status=service.status,
+        created_at=service.created_at.isoformat(), user_id=service.user_id,
+    ), 200
+
+
 @main_bp.patch("/services/<int:service_id>")
 @require_auth
 def update_service(service_id):
