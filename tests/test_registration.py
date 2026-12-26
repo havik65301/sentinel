@@ -61,7 +61,7 @@ class RegistrationTests(unittest.TestCase):
     def test_creates_user_and_preserves_password(self):
         password = "  secret password  "
         response = self.client.post(
-            "/api/register", json={"email": "  user@example.com  ", "password": password}
+            "/api/register", json={"email": "  USER@Example.COM  ", "password": password}
         )
         self.assertEqual(response.status_code, 201)
         user = db.session.execute(db.select(User)).scalar_one()
@@ -80,13 +80,15 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.get_json()["email"], email)
 
-    def test_duplicate_trimmed_email(self):
+    def test_duplicate_email_ignores_case_and_whitespace(self):
         body = {"email": "user@example.com", "password": "secret"}
         self.assertEqual(self.client.post("/api/register", json=body).status_code, 201)
-        body["email"] = " user@example.com "
-        self.assert_error(
-            self.client.post("/api/register", json=body), 409, "EMAIL_ALREADY_EXISTS"
-        )
+        for email in (" user@example.com ", "USER@EXAMPLE.COM", " User@Example.Com "):
+            with self.subTest(email=email):
+                body["email"] = email
+                self.assert_error(
+                    self.client.post("/api/register", json=body), 409, "EMAIL_ALREADY_EXISTS"
+                )
         self.assertEqual(db.session.query(User).count(), 1)
 
     def test_unrelated_integrity_failure_rolls_back(self):
