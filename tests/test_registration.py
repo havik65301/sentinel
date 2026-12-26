@@ -71,6 +71,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertFalse(user.check_password(password.strip()))
         self.assertFalse(user.check_password("not-the-password"))
         self.assertIsNotNone(user.created_at)
+        self.assertEqual(user.role, "user")
 
     def test_accepts_maximum_email_length_and_whitespace_password(self):
         email = "x" * 254

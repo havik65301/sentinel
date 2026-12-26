@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import jwt
 
@@ -121,6 +122,42 @@ class AuthTests(unittest.TestCase):
         for path in ("/api/ping", "/api/health"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
+
+    def test_admin_route_allows_database_admin(self):
+        db.session.get(User, 42).role = "admin"
+        db.session.commit()
+        response = self.client.get(
+            "/api/admin/ping", headers={"Authorization": f"Bearer {self.token()}"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"message": "pong"})
+
+    def test_admin_route_rejects_regular_user_even_with_admin_claim(self):
+        response = self.client.get(
+            "/api/admin/ping",
+            headers={"Authorization": f"Bearer {self.token(role='admin')}"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.get_json(), {"error": {
+            "code": "FORBIDDEN", "message": "Admin access required"
+        }})
+
+    def test_admin_route_checks_token_before_loading_user(self):
+        for header in (None, "Bearer invalid"):
+            with self.subTest(header=header):
+                headers = {"Authorization": header} if header else {}
+                with patch.object(db.session, "get") as lookup:
+                    response = self.client.get("/api/admin/ping", headers=headers)
+                    self.assertEqual(response.status_code, 401)
+                    lookup.assert_not_called()
+
+    def test_admin_route_rejects_deleted_user(self):
+        db.session.delete(db.session.get(User, 42))
+        db.session.commit()
+        response = self.client.get(
+            "/api/admin/ping", headers={"Authorization": f"Bearer {self.token()}"}
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_authenticated_request_does_not_authenticate_next_request(self):
         response = self.client.get(

@@ -29,6 +29,15 @@ def health():
 	return jsonify(status="200", message="healthy")
 
 
+@main_bp.get("/admin/ping")
+@require_auth
+def admin_ping():
+	user = db.session.get(User, g.current_user_id)
+	if user is None or user.role != "admin":
+		return _error("FORBIDDEN", "Admin access required", 403)
+	return jsonify(message="pong"), 200
+
+
 @main_bp.get("/me")
 @require_auth
 def me():

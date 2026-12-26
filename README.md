@@ -1,8 +1,8 @@
 # Sentinel
 
-Sentinel is a Flask API foundation with environment-based configuration, SQLAlchemy database integration, and database migrations through Flask-Migrate.
+Sentinel is a Flask REST API for user accounts, JWT authentication, self-service profiles, and admin-only access, with SQLAlchemy database integration and Flask-Migrate migrations.
 
-The project includes an application factory, a User model, registration at `/api/register`, and JSON status endpoints at `/api/ping` and `/api/health`.
+The application uses an app factory and separate auth and main blueprints. Users can register, log in, and read or update their own profile; admins can access an additional protected endpoint.
 
 ## Getting started
 
@@ -24,6 +24,12 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
 Keep `.env` private. It is excluded from version control.
+
+Apply the committed migrations before starting the app:
+
+```powershell
+flask db upgrade
+```
 
 ## Running locally
 
@@ -75,7 +81,7 @@ The application loads `.env` before importing its configuration classes. Existin
 
 With Flask-SQLAlchemy, the relative SQLite URI `sqlite:///dev.db` resolves to `instance/dev.db`.
 
-For a production deployment, explicitly set `APP_ENV=production`, a deployment-specific `DATABASE_URL`, and `JWT_SECRET`. The example `.env` contains a development SQLite URL, so replace it when configuring production. Install the database driver required by your chosen database. Use a production WSGI server; Flask's development server is intended for local development.
+For a production deployment, explicitly set `APP_ENV=production`, a deployment-specific `DATABASE_URL`, `JWT_SECRET`, and a positive `JWT_ACCESS_TOKEN_LIFETIME_SECONDS`. The example `.env` contains a development SQLite URL, so replace it when configuring production. Install the database driver required by your chosen database. Use a production WSGI server; Flask's development server is intended for local development.
 
 ## Migrations
 
@@ -101,6 +107,32 @@ flask db upgrade
 ```
 
 Commit the generated migration files alongside the model changes.
+
+## User model
+
+`sentinel/models.py` defines the only model, `User`; there are no model relationships yet.
+
+| Field | Type and behavior |
+| --- | --- |
+| `id` | Auto-incrementing integer primary key. |
+| `email` | Required, unique string, maximum 254 characters; API inputs are trimmed and lowercased. |
+| `password_hash` | Required string, maximum 512 characters; stores a Werkzeug password hash. |
+| `role` | Required string, maximum 20 characters; defaults to `"user"` in Python and the database. |
+| `created_at` | Required datetime; defaults to the database's current time at insert. |
+
+`User.check_password()` verifies a candidate password against its stored hash. Password hashes are never included in profile responses.
+
+## Routes
+
+| Method | Path | Access |
+| --- | --- | --- |
+| `GET` | `/api/ping` | Public. |
+| `GET` | `/api/health` | Public. |
+| `POST` | `/api/register` | Public. |
+| `POST` | `/api/login` | Public. |
+| `GET` | `/api/me` | Valid JWT; returns the caller's profile. |
+| `PATCH` | `/api/me` | Valid JWT; updates only the caller's email. |
+| `GET` | `/api/admin/ping` | Valid JWT and current database role `"admin"`. |
 
 ## Registration
 
@@ -150,29 +182,100 @@ Successful login returns `200 OK` with `{"access_token": "<JWT string>"}`. The H
 
 Invalid input returns `400 VALIDATION_ERROR`. Unknown emails and incorrect passwords both return `401` with `{"error": {"code": "INVALID_CREDENTIALS", "message": "Invalid email or password"}}`.
 
+Capture a token in PowerShell using an account you registered:
+
+```powershell
+$credentials = @{ email = "user@example.com"; password = "example-password" } | ConvertTo-Json
+$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/api/login -ContentType "application/json" -Body $credentials
+$token = $login.access_token
+```
+
+## Profile
+
+`GET /api/me` loads the user identified by `g.current_user_id`, which is set from the validated JWT. IDs in the query string or request body cannot select another account. Success returns `200 OK` with only these fields:
+
+```json
+{"id": 1, "email": "user@example.com", "created_at": "2026-12-25T12:00:00"}
+```
+
+`PATCH /api/me` requires a JSON object containing only `email`. It applies the same normalization and length rules as registration, saves the change, and returns the same profile shape with `200 OK`. The current email is allowed. Empty objects, unknown fields, and attempts to change `id`, `role`, `password_hash`, or `created_at` return `400 VALIDATION_ERROR`; an email owned by another user returns `409 EMAIL_ALREADY_EXISTS`.
+
+Both profile routes return `404` with `{"error": {"code": "USER_NOT_FOUND", "message": "User not found"}}` when the caller's user row no longer exists, provided the PATCH request otherwise passes validation and the duplicate-email check.
+
+PowerShell examples using the token captured above:
+
+```powershell
+curl.exe -H "Authorization: Bearer $token" "http://127.0.0.1:5000/api/me"
+
+'{"email":"updated@example.com"}' | curl.exe -X PATCH "http://127.0.0.1:5000/api/me" `
+  -H "Authorization: Bearer $token" `
+  -H "Content-Type: application/json" --data-binary '@-'
+```
+
+Use the updated email for subsequent logins; an existing valid token continues to identify the same user ID.
+
+## Admin access
+
+Register an account first, then promote it from a local terminal with the virtual environment active:
+
+```powershell
+flask promote-admin user@example.com
+```
+
+This CLI command is defined in `sentinel/cli.py` and registered by the app factory. It updates an existing user's database role to `"admin"`; it does not create an account or expose an HTTP endpoint.
+
+`GET /api/admin/ping` first runs `require_auth`, then loads the caller from the database and checks `user.role == "admin"`. Success returns `200` with `{"message": "pong"}`. A regular or deleted user receives `403` with `{"error": {"code": "FORBIDDEN", "message": "Admin access required"}}`.
+
+Login currently hardcodes the JWT's `role` claim to `"user"`, including for admins. Admin authorization uses the current database role, so promotions and demotions take effect without issuing a new token.
+
+## Authentication and authorization
+
+`require_auth` in `sentinel/auth/decorators.py` runs before protected route bodies. It reads `Authorization: Bearer <token>`, verifies the signature using the configured secret and only HS256, requires `sub` and `exp`, checks expiry, converts the string subject to an integer, and sets `g.current_user_id` for the request.
+
+Missing headers, malformed tokens, invalid signatures, and invalid subjects return `401` with `{"error": {"code": "UNAUTHORIZED", "message": "A valid bearer token is required"}}`. Expired tokens return `401` with the same code and the message `"Token has expired"`. These are authentication failures; route logic does not run.
+
+A valid token for a regular user accessing an admin route produces `403`, an authorization failure: the caller is authenticated but lacks permission.
+
+| Route | No token | Bad or expired token | Valid regular-user token | Valid admin token |
+| --- | --- | --- | --- | --- |
+| `GET /api/me` | `401` | `401` | `200` | `200` |
+| `PATCH /api/me` | `401` | `401` | `200` | `200` |
+| `GET /api/admin/ping` | `401` | `401` | `403` | `200` |
+
+Success statuses assume the user exists and, for PATCH, the body is valid and the email is available. Admin status is determined by the database role.
+
+Tokens are stateless: expiry limits how long they remain usable, but deleting a client's token does not revoke other copies. No server-side token revocation or logout endpoint is implemented.
+
 ## Tests
 
-Run the registration tests from the project root with your virtual environment active:
+Run the test suite from the project root with your virtual environment active:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-Tests use a separate in-memory SQLite database and cover successful registration, password hashing, validation errors, email length boundaries, duplicate emails, and rollback on database integrity failures.
+Tests use a separate in-memory SQLite database. Coverage includes registration, password verification, JWT issuance and validation, expiry errors, profile isolation and updates, field allowlists, duplicate emails, database rollback, CLI promotion, and admin access with authentication checked before authorization.
 
 ## Project structure
 
 ```text
 sentinel/
 ├── __init__.py       # Application factory and dotenv loading
+├── cli.py            # Local promote-admin command
 ├── config.py         # Development, testing, and production configuration
 ├── extensions.py     # SQLAlchemy and Flask-Migrate instances
 ├── models.py         # User model
 ├── auth/
-│   └── __init__.py   # Auth blueprint and POST /api/register
+│   ├── __init__.py   # Auth blueprint: registration and login
+│   └── decorators.py # require_auth JWT verification
 └── main/
-    └── __init__.py   # Main blueprint, /api/ping, and /api/health
+    └── __init__.py   # Status, profile, and admin routes
+migrations/          # Versioned database schema migrations
 tests/
+├── test_auth.py
+├── test_cli.py
+├── test_login.py
+├── test_profile.py
 └── test_registration.py
 .env.example         # Example environment settings
 .flaskenv            # Flask CLI application discovery (non-secret)

@@ -26,6 +26,9 @@ def create_app(config_name=None):
 
     migrate.init_app(app, db)
 
+    from .cli import promote_admin
+    app.cli.add_command(promote_admin)
+
     from .main import main_bp
     app.register_blueprint(main_bp)
 
