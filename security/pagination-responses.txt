@@ -1,0 +1,41 @@
+Test account: pagination-02a342@example.com; user_id=4; 55 services created through POST /api/services.
+
+curl.exe -i "http://127.0.0.1:5001/api/services?page=1&per_page=20" -H "Authorization: Bearer [REDACTED]"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:01:10 GMT
+Content-Type: application/json
+Content-Length: 2291
+Connection: close
+
+{"items":[{"created_at":"2026-12-26T20:00:40","id":5,"name":"P01","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:40","id":6,"name":"P02","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:40","id":7,"name":"P03","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:40","id":8,"name":"P04","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":9,"name":"P05","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":10,"name":"P06","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":11,"name":"P07","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":12,"name":"P08","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":13,"name":"P09","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":14,"name":"P10","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":15,"name":"P11","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":16,"name":"P12","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":17,"name":"P13","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":18,"name":"P14","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":19,"name":"P15","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":20,"name":"P16","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":21,"name":"P17","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":22,"name":"P18","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":23,"name":"P19","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:00:41","id":24,"name":"P20","status":"unknown","url":"https://p.test","user_id":4}],"page":1,"pages":3,"per_page":20,"total":55}
+
+curl.exe -i "http://127.0.0.1:5001/api/services?page=3&per_page=20" -H "Authorization: Bearer [REDACTED]"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:01:11 GMT
+Content-Type: application/json
+Content-Length: 1736
+Connection: close
+
+{"items":[{"created_at":"2026-12-26T20:00:41","id":45,"name":"P41","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":46,"name":"P42","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":47,"name":"P43","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":48,"name":"P44","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":49,"name":"P45","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":50,"name":"P46","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":51,"name":"P47","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":52,"name":"P48","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":53,"name":"P49","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":54,"name":"P50","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":55,"name":"P51","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":56,"name":"P52","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":57,"name":"P53","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":58,"name":"P54","status":"unknown","url":"https://p.test","user_id":4},{"created_at":"2026-12-26T20:01:10","id":59,"name":"P55","status":"unknown","url":"https://p.test","user_id":4}],"page":3,"pages":3,"per_page":20,"total":55}
+
+curl.exe -i "http://127.0.0.1:5001/api/services?page=4&per_page=20" -H "Authorization: Bearer [REDACTED]"
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:01:11 GMT
+Content-Type: application/json
+Content-Length: 57
+Connection: close
+
+{"items":[],"page":4,"pages":3,"per_page":20,"total":55}
+
+curl.exe -i "http://127.0.0.1:5001/api/services?per_page=0" -H "Authorization: Bearer [REDACTED]"
+HTTP/1.1 400 BAD REQUEST
+Server: Werkzeug/3.1.9 Python/3.14.6
+Date: Sat, 26 Dec 2026 20:01:11 GMT
+Content-Type: application/json
+Content-Length: 126
+Connection: close
+
+{"error":{"code":"VALIDATION_ERROR","message":"page must be an integer >= 1; per_page must be an integer between 1 and 50."}}

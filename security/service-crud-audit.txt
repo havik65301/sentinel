@@ -218,3 +218,27 @@ Connection: close
 {"error":{"code":"VALIDATION_ERROR","message":"page must be an integer >= 1; per_page must be an integer between 1 and 50."}}
 
 Audit scope: HTTP requests above were run against the local working tree before this transcript commit; pending implementation changes are not included in this evidence-only commit.
+
+Expected validation failure modes (replayable with scripts/crud-audit.ps1):
+
+1. Missing name:
+POST /api/services with valid Bearer authentication and Content-Type: application/json
+Body: {"url":"https://example.test"}
+Expected: 400 Bad Request
+{"error":{"code":"VALIDATION_ERROR","message":"Name must contain between 1 and 120 characters."}}
+
+2. Unsupported URL scheme:
+POST /api/services with valid Bearer authentication and Content-Type: application/json
+Body: {"name":"Bad URL","url":"ftp://example.test"}
+Expected: 400 Bad Request
+{"error":{"code":"VALIDATION_ERROR","message":"URL must be an absolute HTTP or HTTPS URL with a hostname."}}
+
+Neither request should create a service. These examples describe expected behavior; the original HTTP captures above are unchanged.
+
+Replay verification, 2026-12-26 20:50:03 UTC:
+scripts/crud-audit.ps1 -BaseUrl http://127.0.0.1:5001
+Observed: create 201; read 200; update 200; separate read 200 with updated name;
+paginated list 200; no-token read 401; missing-name POST 400 VALIDATION_ERROR;
+FTP URL POST 400 VALIDATION_ERROR; delete 204; read after delete 404 SERVICE_NOT_FOUND.
+PASS: CRUD, persistence, pagination, missing auth, and validation checks.
+The disposable replay service (id 61) was deleted successfully.

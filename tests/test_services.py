@@ -43,8 +43,9 @@ class ServiceCreationTests(unittest.TestCase):
         response = self.client.get("/api/services?user_id=2", headers=self.headers)
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
-        self.assertEqual([item["id"] for item in body], [10, 30])
-        for item in body:
+        self.assertEqual(body["total"], 2)
+        self.assertEqual([item["id"] for item in body["items"]], [10, 30])
+        for item in body["items"]:
             self.assertEqual(set(item), {"id", "name", "url", "status", "created_at", "user_id"})
             self.assertEqual(item["user_id"], 1)
             datetime.fromisoformat(item["created_at"])
@@ -52,7 +53,28 @@ class ServiceCreationTests(unittest.TestCase):
     def test_listing_empty_collection(self):
         response = self.client.get("/api/services", headers=self.headers)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), [])
+        self.assertEqual(response.get_json(), {
+            "page": 1, "per_page": 20, "total": 0, "pages": 0, "items": []
+        })
+
+    def test_pagination_slices_and_counts_only_owned_records(self):
+        db.session.add_all([
+            MonitoredService(name=f"Service {i}", url="https://example.com", user_id=1)
+            for i in range(55)
+        ] + [MonitoredService(name="Other", url="https://other.example", user_id=2)])
+        db.session.commit()
+        for page, size in ((1, 20), (2, 20), (3, 15), (4, 0)):
+            response = self.client.get(f"/api/services?page={page}&per_page=20", headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            body = response.get_json()
+            self.assertEqual((body["page"], body["per_page"], body["total"], body["pages"]), (page, 20, 55, 3))
+            self.assertEqual([item["id"] for item in body["items"]], list(range((page-1)*20+1, (page-1)*20+size+1)))
+
+    def test_invalid_pagination(self):
+        for query in ("page=0", "page=bad", "per_page=0", "per_page=51", "per_page=1.5"):
+            response = self.client.get("/api/services?" + query, headers=self.headers)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.get_json()["error"]["code"], "VALIDATION_ERROR")
 
     def test_listing_missing_user(self):
         db.session.delete(db.session.get(User, 1))
