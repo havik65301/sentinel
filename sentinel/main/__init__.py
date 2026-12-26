@@ -88,6 +88,52 @@ def create_service():
     ), 201
 
 
+def _owned_service(service_id):
+    if db.session.get(User, g.current_user_id) is None:
+        return None, _error("USER_NOT_FOUND", "User not found", 404)
+    service = db.session.get(MonitoredService, service_id)
+    if service is None:
+        return None, _error("SERVICE_NOT_FOUND", "Service not found", 404)
+    if service.user_id != g.current_user_id:
+        return None, _error("FORBIDDEN", "You do not own this service", 403)
+    return service, None
+
+
+@main_bp.patch("/services/<int:service_id>")
+@require_auth
+def update_service(service_id):
+    service, error = _owned_service(service_id)
+    if error is not None:
+        return error
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data or set(data) - {"name", "url"}:
+        return _error("VALIDATION_ERROR", "Provide name and/or url only.", 400)
+    fields, error = _validate_service({
+        "name": data.get("name", service.name),
+        "url": data.get("url", service.url),
+    })
+    if error:
+        return _error("VALIDATION_ERROR", error, 400)
+    service.name = fields["name"]
+    service.url = fields["url"]
+    db.session.commit()
+    return jsonify(
+        id=service.id, name=service.name, url=service.url, status=service.status,
+        created_at=service.created_at.isoformat(), user_id=service.user_id,
+    ), 200
+
+
+@main_bp.delete("/services/<int:service_id>")
+@require_auth
+def delete_service(service_id):
+    service, error = _owned_service(service_id)
+    if error is not None:
+        return error
+    db.session.delete(service)
+    db.session.commit()
+    return "", 204
+
+
 def _profile(user):
 	return jsonify({
 		"id": user.id,

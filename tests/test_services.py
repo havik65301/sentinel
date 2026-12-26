@@ -68,6 +68,81 @@ class ServiceCreationTests(unittest.TestCase):
             response = self.client.get("/api/services", headers=headers)
             self.assertEqual(response.status_code, 401)
 
+    def seed_service(self, owner=1):
+        service = MonitoredService(name="Original", url="https://example.com", user_id=owner)
+        db.session.add(service)
+        db.session.commit()
+        return service.id
+
+    def test_partial_updates_preserve_server_fields(self):
+        service_id = self.seed_service()
+        original_time = db.session.get(MonitoredService, service_id).created_at.isoformat()
+        response = self.client.patch(f"/api/services/{service_id}", headers=self.headers,
+                                     json={"name": " Renamed "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {
+            "id": service_id, "name": "Renamed", "url": "https://example.com",
+            "user_id": 1, "status": "unknown", "created_at": original_time,
+        })
+        response = self.client.patch(f"/api/services/{service_id}", headers=self.headers,
+                                     json={"url": " https://new.example/path "})
+        self.assertEqual(response.status_code, 200)
+        db.session.remove()
+        service = db.session.get(MonitoredService, service_id)
+        self.assertEqual(service.name, "Renamed")
+        self.assertEqual(service.url, "https://new.example/path")
+
+    def test_invalid_updates_do_not_change_service(self):
+        service_id = self.seed_service()
+        bodies = [None, [], {}, {"name": " "}, {"url": "/relative"}, {"name": "x" * 121},
+                  {"url": None}, {"name": False}]
+        bodies += [{"name": "Changed", field: "bad"}
+                   for field in ("id", "user_id", "created_at", "status", "role")]
+        for body in bodies:
+            with self.subTest(body=body):
+                response = self.client.patch(f"/api/services/{service_id}",
+                                             headers=self.headers, json=body)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.get_json()["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(db.session.get(MonitoredService, service_id).name, "Original")
+
+    def test_update_and_delete_enforce_ownership_even_for_admin(self):
+        service_id = self.seed_service(owner=2)
+        db.session.get(User, 1).role = "admin"
+        db.session.commit()
+        for method in ("PATCH", "DELETE"):
+            response = self.client.open(f"/api/services/{service_id}", method=method,
+                                        headers=self.headers, json={"name": "Changed"})
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.get_json()["error"]["code"], "FORBIDDEN")
+        self.assertEqual(db.session.get(MonitoredService, service_id).name, "Original")
+
+    def test_delete_persists_and_repeated_delete_returns_404(self):
+        service_id = self.seed_service()
+        response = self.client.delete(f"/api/services/{service_id}", headers=self.headers)
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.data, b"")
+        db.session.remove()
+        self.assertIsNone(db.session.get(MonitoredService, service_id))
+        response = self.client.delete(f"/api/services/{service_id}", headers=self.headers)
+        self.assertEqual(response.status_code, 404)
+
+    def test_update_and_delete_errors(self):
+        for method in ("PATCH", "DELETE"):
+            for headers in ({}, {"Authorization": "Bearer invalid"}):
+                response = self.client.open("/api/services/999", method=method, headers=headers)
+                self.assertEqual(response.status_code, 401)
+            response = self.client.open("/api/services/999", method=method,
+                                        headers=self.headers, json={"name": "Changed"})
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.get_json()["error"]["code"], "SERVICE_NOT_FOUND")
+        db.session.delete(db.session.get(User, 1))
+        db.session.commit()
+        for method in ("PATCH", "DELETE"):
+            response = self.client.open("/api/services/999", method=method, headers=self.headers)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response.get_json()["error"]["code"], "USER_NOT_FOUND")
+
     def test_creation_ignores_server_fields_and_persists_token_owner(self):
         response = self.client.post("/api/services", headers=self.headers, json={
             "name": " Example ", "url": " https://example.com ",
