@@ -4,4 +4,4 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY . .
 ENV PORT=8000
-CMD ["sh", "-c", "exec gunicorn 'sentinel:create_app()' --bind \"0.0.0.0:${PORT}\""]
+CMD ["sh", "-c", "flask db upgrade && exec gunicorn 'sentinel:create_app()' --bind \"0.0.0.0:${PORT}\""]
